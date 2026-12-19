@@ -1,5 +1,5 @@
 import Foundation
-import MapConductorCore
+@_spi(MapConductorDriver) import MapConductorCore
 import UIKit
 
 /// SwiftUI を通さないホスト（React Native の `reactnative-for-template`）から
@@ -16,7 +16,7 @@ import UIKit
 @_spi(MapConductorDriver)
 public final class TemplateMapHost {
     private let map = TemplateMap()
-    private let overlayScope = MapOverlayScope()
+    private let binder = MapViewBinder()
     private weak var state: TemplateViewState?
 
     public private(set) var controller: TemplateMapViewController?
@@ -44,11 +44,13 @@ public final class TemplateMapHost {
         state.setController(controller)
 
         // 状態を集めるのはコレクタ。コントローラは購読も差分も持たない。
-        bindOverlayCollector(overlayScope.circleCollector, to: controller.circleController)
-        bindOverlayCollector(overlayScope.polylineCollector, to: controller.polylineController)
-        bindOverlayCollector(overlayScope.polygonCollector, to: controller.polygonController)
-        bindOverlayCollector(overlayScope.groundImageCollector, to: controller.groundImageController)
-        bindOverlayCollector(overlayScope.rasterLayerCollector, to: controller.rasterLayerController)
+        binder.bindOverlays(
+            circles: OverlaySink(controller.circleController),
+            polylines: OverlaySink(controller.polylineController),
+            polygons: OverlaySink(controller.polygonController),
+            groundImages: OverlaySink(controller.groundImageController),
+            rasterLayers: OverlaySink(controller.rasterLayerController)
+        )
 
         controller.declareCapabilities(into: state.serviceRegistry)
 
@@ -62,13 +64,9 @@ public final class TemplateMapHost {
 
     /// アプリが宣言したオーバーレイをコレクタへ流す。**差分はコレクタが取る。**
     public func updateContent(_ content: MapViewContent) {
-        overlayScope.circleCollector.sync(content.circles.map(\.state))
-        overlayScope.polylineCollector.sync(content.polylines.map(\.state))
-        overlayScope.polygonCollector.sync(content.polygons.map(\.state))
-        overlayScope.groundImageCollector.sync(content.groundImages.map(\.state))
-        overlayScope.rasterLayerCollector.sync(content.rasterLayers.map(\.state))
+        let hostContent = binder.apply(content)
         // 同じ一覧の再送は門番が入口で帰す。
-        controller?.markerController.syncMarkers(content.markers)
+        controller?.markerController.syncMarkers(hostContent.markers)
     }
 
     public func unbind() {
