@@ -135,21 +135,17 @@ final class TemplateContentSyncTests: XCTestCase {
         XCTAssertEqual(points(map, "MK"), [pt(36.0, 140.0)])
     }
 
-    /// 同じ一覧の再送では、マーカーの差分を取り直さない（門番 ``MarkerListIdentity``）。
-    /// 14.4 万本でピンチが凍った件の再発防止。
-    func testResendingTheSameMarkersSkipsTheDiff() async throws {
-        let controller = TemplateMapViewController(map: TemplateMap())
-        let markers = (0..<3).map { Marker(state: MarkerState(position: pt(35.0 + Double($0), 139.0), id: "M\($0)")) }
+    /// 同じ id の新しい state は、地図にある最初の state へ値が写る（MapViewBinder の
+    /// OwnedOverlays）。地図は最初の state を描いたまま、新しい値で動く。
+    func testANewMarkerStateWithTheSameIdMovesTheMarker() async throws {
+        let first = MarkerState(position: pt(35.0, 139.0), id: "MK")
+        let model = Model(polygon: PolygonState(points: box(35.0, 139.0, 35.1, 139.1), id: "PG"), marker: first)
+        let map = try await show(model)
 
-        XCTAssertTrue(controller.markerController.syncMarkers(markers))
-        XCTAssertFalse(controller.markerController.syncMarkers(markers), "same list resent")
-        XCTAssertFalse(
-            controller.markerController.syncMarkers(markers.map { Marker(state: $0.state) }),
-            "same states in rebuilt Marker values"
-        )
-        XCTAssertTrue(
-            controller.markerController.syncMarkers([markers[0], markers[1], Marker(state: MarkerState(position: pt(0, 0), id: "M2"))]),
-            "a new state under the same id"
-        )
+        model.marker = MarkerState(position: pt(36.0, 140.0), id: "MK")
+        try await settle()
+
+        XCTAssertEqual(points(map, "MK"), [pt(36.0, 140.0)])
+        XCTAssertEqual(first.position.latitude, 36.0, "the values were copied into the first state")
     }
 }
