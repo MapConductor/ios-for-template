@@ -45,6 +45,7 @@ public final class TemplateMapHost {
 
         // 状態を集めるのはコレクタ。コントローラは購読も差分も持たない。
         binder.bindOverlays(
+            markers: OverlaySink(controller.markerController),
             circles: OverlaySink(controller.circleController),
             polylines: OverlaySink(controller.polylineController),
             polygons: OverlaySink(controller.polygonController),
@@ -64,12 +65,13 @@ public final class TemplateMapHost {
 
     /// アプリが宣言したオーバーレイをコレクタへ流す。**差分はコレクタが取る。**
     public func updateContent(_ content: MapViewContent) {
-        let hostContent = binder.apply(content)
-        // 同じ一覧の再送は門番が入口で帰す。
-        controller?.markerController.syncMarkers(hostContent.markers)
+        // 同じ一覧の再送は門番（MarkerListIdentity）とコレクタが入口で帰す。
+        binder.apply(content)
     }
 
     public func unbind() {
+        // コレクタの購読を外す。外さないと、消えた地図へ state の変更が届き続ける。
+        binder.unbindOverlays()
         controller?.destroy()
         state?.setController(nil)
         state?.setMapViewHolder(nil)

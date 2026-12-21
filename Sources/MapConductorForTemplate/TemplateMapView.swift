@@ -112,8 +112,8 @@ public struct TemplateMapView: View {
 /// しないこと。数しか見ないと、上の 3 つを黙って取りこぼす。
 ///
 /// 毎回流しても重くならないのは、差分を取る側が入口で帰すから。
-/// コレクタは state のインスタンスで比べ、マーカーは ``MarkerListIdentity`` が
-/// 同じ一覧の再送を弾く（カメラが動くたびに 14.4 万本を流しても 1ms 未満）。
+/// コレクタは state のインスタンスで比べ、マーカーは `MapViewBinder` の
+/// ``MarkerListIdentity`` が同じ一覧の再送を弾く（カメラが動くたびに 14.4 万本を流しても 1ms 未満）。
 /// ここで `@Published` の値を読んで「変わったか」を自前で判定しないこと
 /// （全件ぶん読むと、それだけで body の評価ごとに重くなる）。
 private struct TemplateMapSurface: UIViewRepresentable {
@@ -176,6 +176,7 @@ final class TemplateMapCoordinator: ObservableObject {
 
         // 状態を集めるのはコレクタ。コントローラは購読も差分も持たない。
         binder.bindOverlays(
+            markers: OverlaySink(controller.markerController),
             circles: OverlaySink(controller.circleController),
             polylines: OverlaySink(controller.polylineController),
             polygons: OverlaySink(controller.polygonController),
@@ -198,12 +199,14 @@ final class TemplateMapCoordinator: ObservableObject {
     /// ここで自前の差分ループを書かないこと（移行前はそれが 1 プロバイダに 6 本あった）。
     /// body の評価ごと（`updateUIView`）に呼ばれる。
     func update(content: MapViewContent) {
-        let hostContent = binder.apply(content)
-        // 同じ一覧の再送は門番が入口で帰す（body の評価ごとに呼ばれても軽い）。
-        controller?.markerController.syncMarkers(hostContent.markers)
+        // 同じ一覧の再送は門番（MarkerListIdentity）とコレクタが入口で帰す
+        // （body の評価ごとに呼ばれても軽い）。
+        binder.apply(content)
     }
 
     func detach() {
+        // コレクタの購読を外す。外さないと、消えた地図へ state の変更が届き続ける。
+        binder.unbindOverlays()
         controller?.destroy()
         state?.setController(nil)
         state?.setMapViewHolder(nil)
