@@ -57,7 +57,7 @@ final class TemplateCircleRenderer: AbstractCircleOverlayRenderer<TemplateShape>
 }
 
 /// コントローラは**この 3 つ**だけ書く。差分も購読も持たない
-/// （`bindOverlayCollector` が `add(data:)` / `update(state:)` を流してくる）。
+/// （`MapViewBinder` が `add(data:)` / `update(state:)` を流してくる）。
 @MainActor
 final class TemplateCircleController: CircleController<TemplateShape, TemplateCircleRenderer> {
     init(map: TemplateMap?) {

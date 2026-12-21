@@ -1,5 +1,5 @@
 import Foundation
-import MapConductorCore
+@_spi(MapConductorDriver) import MapConductorCore
 import SwiftUI
 import UIKit
 
@@ -161,7 +161,7 @@ final class TemplateMapCoordinator: ObservableObject {
 
     private var map: TemplateMap?
     private var controller: TemplateMapViewController?
-    private let overlayScope = MapOverlayScope()
+    private let binder = MapViewBinder()
     private weak var state: TemplateViewState?
 
     func attach(state: TemplateViewState, content: MapViewContent) {
@@ -175,11 +175,13 @@ final class TemplateMapCoordinator: ObservableObject {
         state.setController(controller)
 
         // 状態を集めるのはコレクタ。コントローラは購読も差分も持たない。
-        bindOverlayCollector(overlayScope.circleCollector, to: controller.circleController)
-        bindOverlayCollector(overlayScope.polylineCollector, to: controller.polylineController)
-        bindOverlayCollector(overlayScope.polygonCollector, to: controller.polygonController)
-        bindOverlayCollector(overlayScope.groundImageCollector, to: controller.groundImageController)
-        bindOverlayCollector(overlayScope.rasterLayerCollector, to: controller.rasterLayerController)
+        binder.bindOverlays(
+            circles: OverlaySink(controller.circleController),
+            polylines: OverlaySink(controller.polylineController),
+            polygons: OverlaySink(controller.polygonController),
+            groundImages: OverlaySink(controller.groundImageController),
+            rasterLayers: OverlaySink(controller.rasterLayerController)
+        )
 
         controller.declareCapabilities(into: state.serviceRegistry)
 
@@ -196,13 +198,9 @@ final class TemplateMapCoordinator: ObservableObject {
     /// ここで自前の差分ループを書かないこと（移行前はそれが 1 プロバイダに 6 本あった）。
     /// body の評価ごと（`updateUIView`）に呼ばれる。
     func update(content: MapViewContent) {
-        overlayScope.circleCollector.sync(content.circles.map(\.state))
-        overlayScope.polylineCollector.sync(content.polylines.map(\.state))
-        overlayScope.polygonCollector.sync(content.polygons.map(\.state))
-        overlayScope.groundImageCollector.sync(content.groundImages.map(\.state))
-        overlayScope.rasterLayerCollector.sync(content.rasterLayers.map(\.state))
+        let hostContent = binder.apply(content)
         // 同じ一覧の再送は門番が入口で帰す（body の評価ごとに呼ばれても軽い）。
-        controller?.markerController.syncMarkers(content.markers)
+        controller?.markerController.syncMarkers(hostContent.markers)
     }
 
     func detach() {
