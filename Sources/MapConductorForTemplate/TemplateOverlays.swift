@@ -259,25 +259,23 @@ final class TemplateRasterLayerController: RasterLayerController<TemplateShape, 
 // MARK: - マーカー
 
 @MainActor
-final class TemplateMarkerRenderer: MarkerOverlayRendererProtocol {
-    typealias ActualMarker = TemplateShape
-
-    var animateStartListener: OnMarkerEventHandler?
-    var animateEndListener: OnMarkerEventHandler?
-
+final class TemplateMarkerRenderer: AbstractMarkerOverlayRenderer<TemplateShape> {
     private weak var map: TemplateMap?
 
-    init(map: TemplateMap?) { self.map = map }
+    init(map: TemplateMap?) {
+        self.map = map
+        super.init()
+    }
 
     /// `bitmapIcon` は**コアが用意した最終的なアイコン**。既定アイコンの合成も
     /// ラベル描画も済んでいる。SDK のアノテーションに載せるだけでよい。
-    func onAdd(data: [MarkerOverlayAddParams]) async -> [TemplateShape?] {
+    override func onAdd(data: [MarkerOverlayAddParams]) async -> [TemplateShape?] {
         data.map { params in
             map?.add(id: params.state.id, kind: .marker, points: [GeoPoint.from(position: params.state.position)])
         }
     }
 
-    func onChange(data: [MarkerOverlayChangeParams<TemplateShape>]) async -> [TemplateShape?] {
+    override func onChange(data: [MarkerOverlayChangeParams<TemplateShape>]) async -> [TemplateShape?] {
         data.map { params in
             let marker = params.current.marker
             marker?.points = [GeoPoint.from(position: params.current.state.position)]
@@ -285,18 +283,24 @@ final class TemplateMarkerRenderer: MarkerOverlayRendererProtocol {
         }
     }
 
-    func onRemove(data: [MarkerEntity<TemplateShape>]) async {
+    override func onRemove(data: [MarkerEntity<TemplateShape>]) async {
         data.forEach { map?.remove(id: $0.state.id) }
     }
 
-    /// アニメーションを持たない SDK は空のままでよい。
-    /// ただし `animateStartListener` / `animateEndListener` を呼ばないなら、
-    /// `markerAnimation` capability を `unsupported` で宣言すること。
-    func onAnimate(entity _: MarkerEntity<TemplateShape>) async {}
+    /// Drop / Bounce は基底クラスが画面空間のオーバーレイで演じる（同じマーカーの
+    /// 新しいアニメは古いものを置き換え、最後のものだけがマーカーを出し直す）。
+    /// プロバイダが書くのは、その間 SDK のマーカーを隠して出し直すことだけ。
+    /// 出し直すときは state のいまの位置に置くこと（隠れている間に動くことがある）。
+    /// オーバーレイを binder に渡さない（`markerAnimations:` を省く）なら、
+    /// アニメは消されるだけなので `markerAnimation` capability を `unsupported` で宣言すること。
+    override func setMarkerVisible(_ entity: MarkerEntity<TemplateShape>, visible: Bool) {
+        guard visible, let marker = entity.marker else { return }
+        marker.points = [GeoPoint.from(position: entity.state.position)]
+    }
 
-    func onPostProcess() async {}
+    override func onPostProcess() async {}
 
-    func unbind() { map = nil }
+    override func unbind() { map = nil }
 }
 
 /// マーカーの当たり判定・ドラッグ・アニメの保持はすべてコアの
