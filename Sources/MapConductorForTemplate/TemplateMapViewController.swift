@@ -106,7 +106,12 @@ public final class TemplateMapViewController: MapViewControllerProtocol {
         if markerEventController.handleTap(at: point) { return }
         guard let position = map.geoPoint(at: point) else { return }
         if dispatchOverlayTap(position: position) { return }
+        // The app's listener, then the map's click observers (extensions such
+        // as VectorTileLayer's onClick). A driver whose host derives from
+        // `MapViewCoordinatorBase` and calls its `onMapClick` gets the second
+        // half from there instead.
         mapClickListener?(position)
+        overlayControllers.dispatchMapClick(position)
     }
 
     private func handleLongPress(at point: CGPoint) {
